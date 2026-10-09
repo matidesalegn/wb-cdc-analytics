@@ -23,6 +23,9 @@ incremental paths rather than repeating the first.
 **Measured source-API behaviour:** [`docs/source-api-notes.md`](docs/source-api-notes.md)
 **Measured CDC wire format:** [`docs/cdc-wire-format.md`](docs/cdc-wire-format.md)
 **Scope contract and deliberate omissions:** [`docs/SCOPE.md`](docs/SCOPE.md)
+**Data catalogue, every table and column by layer:** [`docs/data_catalog.md`](docs/data_catalog.md)
+**Naming conventions:** [`docs/naming_conventions.md`](docs/naming_conventions.md)
+**All documentation, by the question it answers:** [`docs/README.md`](docs/README.md)
 
 ---
 
@@ -347,7 +350,8 @@ Annotated with the deliverable each path satisfies.
 ├── scripts/                      # bootstrap, verification, demos, the convention gate
 ├── tests/                        # 59 unit tests + 1 MB of recorded API fixtures
 ├── diagrams/                     # architecture and ERD, Mermaid source plus exports
-└── docs/                         # design report, CI evidence, measured API and CDC notes, scope
+└── docs/                         # design report, CI evidence, measured API and CDC notes, scope,
+                                  # data catalogue, naming conventions, and an index (docs/README.md)
 ```
 
 ## Design decisions and trade-offs
