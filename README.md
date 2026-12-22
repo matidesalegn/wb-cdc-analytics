@@ -18,6 +18,11 @@ events to land, builds and tests the dbt models, and prints a row count for ever
 It is idempotent: run it twice and the second run exercises the change-detection and
 incremental paths rather than repeating the first.
 
+![Walkthrough](docs/images/walkthrough.gif)
+
+[Watch the 1080p walkthrough (MP4)](docs/video/walkthrough.mp4). It is a captioned slideshow made from
+real terminal output of an offline run, using the recorded World Bank responses in this repository, not a screen recording.
+
 **Design report:** [`docs/design-report.md`](docs/design-report.md)
 **CI evidence and how to verify it yourself:** [`docs/ci-cd-evidence.md`](docs/ci-cd-evidence.md)
 **Measured source-API behaviour:** [`docs/source-api-notes.md`](docs/source-api-notes.md)
@@ -334,7 +339,7 @@ Annotated with the deliverable each path satisfies.
 │   ├── macros/ch_current_state.sql  #  FINAL + tombstone filter, in exactly one place
 │   ├── models/staging/           #   cleaned, deduplicated current state (views)
 │   ├── models/marts/             #   2 dimensions, 1 incremental fact, 1 ML feature table
-│   └── tests/                    #   5 singular tests; 58 tests total
+│   └── tests/                    #   5 singular tests; 50 tests total
 │
 ├── dags/                         # orchestration DAGs
 │   ├── wb_cdc_pipeline.py        #   the pipeline, with 4 gates and the watcher

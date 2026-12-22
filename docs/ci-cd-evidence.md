@@ -215,7 +215,7 @@ the workflow makes. Measured on this stack:
 | PostgreSQL to ClickHouse parity via CDC | 2,970 = 2,970, reached about 3 seconds after ingestion |
 | End-to-end CDC lag, measured against the Debezium heartbeat | about 3 seconds |
 | Idempotency: a second ingestion | `unchanged=2970`, zero rows rewritten, zero spurious CDC events |
-| dbt | 58 tests green, three consecutive builds, fact stable at 2,970 rows |
+| dbt | 50 tests green, three consecutive builds, fact stable at 2,970 rows |
 | Mutation propagation | INSERT, UPDATE and DELETE each reach the marts; the tombstone is retained on disk and hidden from `FINAL` reads |
 | Airflow | 11 tasks green, watcher correctly skipped |
 | Observability | 4 scrape targets up, 10 alert rules loaded, none firing |
@@ -238,7 +238,7 @@ Images were already cached locally, which is the warm-image case the README quot
 | Step | Command | Result |
 |---|---|---|
 | Clone | `git clone https://github.com/matidesalegn/wb-cdc-analytics.git` | 115 files, no `.env`, no `dbt/target`, no volumes |
-| One command | `make demo` | **exit 0 in about 50 seconds**, all six stages PASS, 58 dbt tests green |
+| One command | `make demo` | **exit 0 in about 50 seconds**, all six stages PASS, 50 dbt tests green |
 | CI on GitHub | `git push` to main | **7 jobs, all green.** lint 27s, unit 46s, static 27s, dags 27s, dbt 36s, integration 134s, summary 13s |
 | One command, no network | `make demo-offline` | exit 0 in 53 seconds, replaying the committed fixtures |
 | Per-stage verification | `make verify` | 2,970 rows in PostgreSQL = 2,970 in ClickHouse = 2,970 in the fact table, 330 feature rows, CDC lag 10s |

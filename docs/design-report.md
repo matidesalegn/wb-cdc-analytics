@@ -13,7 +13,7 @@ mart and an ML feature table. It starts with `make demo` and verifies itself wit
 `make verify`.
 
 Measured on this stack: 2,970 observations (5 countries, 9 indicators, 66 years); **about 3
-seconds** from PostgreSQL commit to a queryable ClickHouse row; 58 dbt tests and 59 unit
+seconds** from PostgreSQL commit to a queryable ClickHouse row; 50 dbt tests and 59 unit
 tests green; 10 Prometheus alert rules, all 10 unit-tested with `promtool` across 13 cases.
 
 Three decisions I would defend, each preventing a failure that produces **no error at all**:
@@ -158,7 +158,7 @@ in `dbt build`.
 | Batch | Empty-batch and reject-ratio assertions | A partial load reporting success |
 | CDC transport | Connector and task state, slot lag, **source-to-warehouse parity** | Dropped events, invisible in every other signal |
 | ClickHouse landing | Quarantine view over the event log; consumer exception check | An unattributable key; a silently stalled consumer |
-| dbt | 58 tests: `unique`, `not_null`, `relationships`, `accepted_values`, `accepted_range`, plus 5 singular tests | Dedup errors, join fan-out, a resurrected tombstone, an incremental model degraded to an append |
+| dbt | 50 tests: `unique`, `not_null`, `relationships`, `accepted_values`, `accepted_range`, plus 5 singular tests | Dedup errors, join fan-out, a resurrected tombstone, an incremental model degraded to an append |
 | DAG gates | Parity, CDC lag, source health, marts reconciliation | The above, re-asserted in the critical path so the guarantee survives `dbt run` without tests |
 
 **On Great Expectations.** The brief permits *"a testing framework of your choice (e.g.
