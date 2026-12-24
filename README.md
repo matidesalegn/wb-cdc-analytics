@@ -20,7 +20,7 @@ incremental paths rather than repeating the first.
 
 ![Walkthrough](docs/images/walkthrough.gif)
 
-[Watch the 1080p walkthrough (MP4)](docs/video/walkthrough.mp4). It is a captioned slideshow made from
+[Watch the 1080p walkthrough (MP4)](docs/video/walkthrough.mp4) or [on YouTube](https://youtu.be/1qgKUieePn4). It is a captioned slideshow made from
 real terminal output of an offline run, using the recorded World Bank responses in this repository, not a screen recording.
 
 **Design report:** [`docs/design-report.md`](docs/design-report.md)
