@@ -206,7 +206,7 @@ def main() -> int:
     try:
         import markdown
     except ImportError:
-        sys.exit("python-markdown missing: pip install markdown")
+        sys.exit("python-markdown missing: pip install -r requirements/dev.txt")
 
     if not SRC.is_file():
         sys.exit(f"missing {SRC}")
