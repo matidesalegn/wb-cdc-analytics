@@ -189,7 +189,8 @@ Grain: one row per `indicator_id`. Tests: `indicator_id` not null and unique;
 
 The analytics fact. Grain: one row per country, indicator and year, tested as a unique
 combination, which is also the tripwire for an incremental model silently degrading to
-appends. Incremental with `delete+insert` on that key; a singular test bounds the row count.
+appends. Incremental with `delete+insert` on that key, plus a post-hook that removes rows the
+source has deleted; a singular test bounds the row count.
 
 | Column | Meaning |
 |---|---|

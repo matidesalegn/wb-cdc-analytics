@@ -56,13 +56,13 @@ export POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-ci-local-not-a-real-secret}"
 export CLICKHOUSE_PASSWORD="${CLICKHOUSE_PASSWORD:-ci-local-not-a-real-secret}"
 if python3 -c "import pytest_cov" > /dev/null 2>&1; then
   # Same scoping and floor as CI: the four modules a no-container lane can actually reach.
-  check unit "59 unit tests, coverage floor 85 on the reachable modules" \
+  check unit "66 unit tests, coverage floor 85 on the reachable modules" \
     python3 -m pytest tests/unit -q \
       --cov=ingest.api_client --cov=ingest.checks \
       --cov=ingest.contracts --cov=ingest.settings \
       --cov-report=term-missing --cov-fail-under=85
 else
-  check unit "59 unit tests (coverage skipped: pytest-cov not installed)" \
+  check unit "66 unit tests (coverage skipped: pytest-cov not installed)" \
     python3 -m pytest tests/unit -q
 fi
 
@@ -80,7 +80,7 @@ check static "alert rules are syntactically valid (promtool check rules)" \
   docker run --rm -v "$PWD/observability/prometheus:/p:ro" \
     --entrypoint promtool prom/prometheus:v3.1.0 check rules /p/alerts.yml
 
-check static "alert rules behave as intended (promtool test rules, 13 cases)" \
+check static "alert rules behave as intended (promtool test rules, 14 cases)" \
   docker run --rm -v "$PWD/observability/prometheus:/p:ro" \
     --entrypoint promtool prom/prometheus:v3.1.0 test rules /p/alerts_test.yml
 

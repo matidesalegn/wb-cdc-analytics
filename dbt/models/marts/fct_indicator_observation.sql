@@ -6,7 +6,8 @@
         engine               = 'MergeTree()',
         order_by             = '(country_id, indicator_id, obs_year)',
         partition_by         = 'tuple()',
-        tags                 = ['marts', 'fact']
+        tags                 = ['marts', 'fact'],
+        post_hook            = "delete from {{ this }} where (country_id, indicator_id, obs_year) not in (select country_id, indicator_id, obs_year from {{ ref('stg_observation') }})"
     )
 }}
 
@@ -32,6 +33,12 @@
 --   disappear on the next merge, which is a bug that heals itself before you can
 --   look at it.
 --
+--   post_hook removes the rows the source has deleted. The delete half of delete+insert
+--   only touches keys that are in the new batch, and a deleted row is not in it: staging
+--   has already dropped it. Without the hook the fact would keep such a row for ever, and
+--   tests/assert_fact_reconciles_to_staging.sql would fail every build until someone ran
+--   --full-refresh.
+--
 --   The incremental filter uses a lookback window rather than a strict watermark.
 --   A boundary equal to the run interval loses any row whose change landed during
 --   the run itself, invisibly. Re-reading a wider window is free precisely because
@@ -49,6 +56,17 @@ with observations as (
         -- backdated correction to a 1985 observation arrives now and must be picked
         -- up now.
         where {{ cdc_incremental_cutoff('cdc_synced_at') }}
+        -- And every row of a country or an indicator that changed. Their attributes are
+        -- copied onto the fact below, so without this a country that moved to another
+        -- income group would keep the old one on every row that did not change itself.
+           or country_id in (
+                select country_id from {{ ref('dim_country') }}
+                where {{ cdc_incremental_cutoff('cdc_synced_at') }}
+           )
+           or indicator_id in (
+                select indicator_id from {{ ref('dim_indicator') }}
+                where {{ cdc_incremental_cutoff('cdc_synced_at') }}
+           )
     {% endif %}
 ),
 

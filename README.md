@@ -242,7 +242,7 @@ waits for is a check nobody runs.
 | Job | What it validates |
 |---|---|
 | `lint` | ruff check and format, security rules included |
-| `unit` | 59 tests against committed API fixtures, no network. Coverage floor 85 percent on the four modules this lane can reach, currently 90 |
+| `unit` | 66 tests against committed API fixtures and stand-in databases, no network. Coverage floor 85 percent on the four modules this lane can reach, currently 90 |
 | `static` | compose model resolves; the connector config renders to a valid Connect payload with no unresolved placeholders; **`promtool test rules`** unit-tests the alert rules; the Grafana dashboard is valid and every panel documented; the project convention gate |
 | `dags` | both DAGs import with no errors, each has a `one_failed` watcher and a `doc_md` |
 | `dbt` | `dbt deps` and `dbt parse`, so a Jinja error or a bad `ref` is caught without a warehouse |
@@ -353,7 +353,7 @@ Annotated with the deliverable each path satisfies.
 │
 ├── .github/workflows/ci-cd.yml   # CI/CD workflow: fast lane, integration, delivery
 ├── scripts/                      # bootstrap, verification, demos, the convention gate
-├── tests/                        # 59 unit tests + 1 MB of recorded API fixtures
+├── tests/                        # 66 unit tests + 1 MB of recorded API fixtures
 ├── diagrams/                     # architecture and ERD, Mermaid source plus exports
 └── docs/                         # design report, CI evidence, measured API and CDC notes, scope,
                                   # data catalogue, naming conventions, and an index (docs/README.md)

@@ -13,8 +13,8 @@ mart and an ML feature table. It starts with `make demo` and verifies itself wit
 `make verify`.
 
 Measured on this stack: 2,970 observations (5 countries, 9 indicators, 66 years); **about 3
-seconds** from PostgreSQL commit to a queryable ClickHouse row; 50 dbt tests and 59 unit
-tests green; 10 Prometheus alert rules, all 10 unit-tested with `promtool` across 13 cases.
+seconds** from PostgreSQL commit to a queryable ClickHouse row; 50 dbt tests and 66 unit
+tests green; 10 Prometheus alert rules, all 10 unit-tested with `promtool` across 14 cases.
 
 Three decisions I would defend, each preventing a failure that produces **no error at all**:
 
@@ -57,7 +57,7 @@ Ethiopia's *New businesses registered* value for 2023.
 | **Debezium to Redpanda** | `ExtractNewRecordState` flattens the envelope, adds `__op`, `__lsn`, `__deleted`, `__source_ts_ms` | `delete.tombstone.handling.mode=rewrite` is what makes deletes **visible** rather than absent |
 | **Redpanda to ClickHouse** | Kafka engine reads one `String`; two views fire, one to an immutable log, one to typed current state | At-least-once **made convergent**: offsets commit after the block flushes, so a crash re-delivers, and the log's sort key is the Kafka coordinate triple so a duplicate collapses into the row it duplicates |
 | **Landing to staging** | `FINAL` plus `_is_deleted = 0`, both from a single shared macro | Exactly-once in effect: versions converge to the highest `_version`, which is the source LSN, so "newest" follows the source's commit order, not arrival order |
-| **Staging to marts** | `dbt build`, `delete+insert` on the natural key, lookback window | Idempotent. Verified: three consecutive builds leave the fact at exactly 2,970 rows |
+| **Staging to marts** | `dbt build`, `delete+insert` on the natural key, lookback window, then a post-hook that removes rows the source deleted | Idempotent. Verified: three consecutive builds leave the fact at exactly 2,970 rows |
 
 The honest summary: **every hop is at-least-once, and the design makes duplication harmless
 rather than pretending it cannot happen.** Two mechanisms do that work throughout: a natural
@@ -179,7 +179,7 @@ and genuinely are GX's strength rather than dbt's.
 | Signal | Source | Threshold | What a human does |
 |---|---|---|---|
 | **CDC lag** | Debezium heartbeat, via the exporter | > 300s for 2m | Check connector and task state, then `system.kafka_consumers` for a stalled consumer |
-| **Pipeline health** | `ops.ingest_run`, `ops.layer_counts` | parity < 99% for 10m | Compare topic high watermark against landing count; `make verify` prints both |
+| **Pipeline health** | `ops.ingest_run`, `ops.layer_counts` | parity < 99%, or any extra row, for 10m | Compare topic high watermark against landing count; `make verify` prints both |
 | **Data freshness** | `raw.cdc_event_log` | > 24h **and** heartbeat healthy | Check the ingestion DAG. Alone, informational |
 | **Resource usage** | ClickHouse `:9363`, Redpanda `:9644`, natively | parts > 300 for 15m | Check insert batch size, then the partition key |
 | **Source health** | `pg_replication_slots` | > 1 GiB for 5m | `make drop-slot` if inactive. This threatens the **source** disk |
@@ -214,7 +214,7 @@ The same lesson then recursed one level up. Auditing this report's claim that ev
 tested found that **four of the ten had no test at all**, and `promtool` had been reporting
 SUCCESS throughout, because it only runs the cases it is given and cannot know which rules were
 never named. The suite was silently incomplete in precisely the way it exists to prevent. The gap
-is closed: 13 cases now cover all 10 rules, verified by comparing the alertnames the tests
+is closed: 14 cases now cover all 10 rules, verified by comparing the alertnames the tests
 reference against the rules defined rather than by trusting the exit code.
 
 Alertmanager routing is deliberately not wired: it adds a container and credentials to prove
