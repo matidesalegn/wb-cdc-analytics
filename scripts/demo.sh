@@ -56,7 +56,7 @@ for _ in $(seq 1 60); do
   got=$(docker compose exec -T clickhouse clickhouse-client \
       --user "${CLICKHOUSE_USER}" --password "${CLICKHOUSE_PASSWORD}" \
       -q "SELECT count() FROM raw.observation FINAL WHERE _is_deleted=0" 2>/dev/null | tr -d '[:space:]')
-  if [ "${got:-0}" -ge "${expected:-1}" ]; then printf ' matched at %s\n' "$got"; break; fi
+  if [ "${got:-0}" = "${expected:-1}" ]; then printf ' matched at %s\n' "$got"; break; fi
   printf '.'
   sleep 2
 done

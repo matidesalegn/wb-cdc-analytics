@@ -5,10 +5,11 @@ be exercised by running Airflow, so in practice it is never tested and its thres
 drift. Here they are importable, unit-testable, and the DAG is a thin wiring layer over
 them.
 
-Every threshold comes from the environment, and the same variables feed the Prometheus
-alert rules. That is what stops the DAG gate and the alert from disagreeing about what
-"too much lag" means, which is the usual reason a pipeline is green while the dashboard
-is red.
+Every threshold comes from the environment. Prometheus rules cannot read environment
+variables, so alerts.yml repeats the numbers in .env.example, and tests/unit/test_gates.py
+fails if those two drift apart. That is what stops the DAG gate and the alert from disagreeing about
+what "too much lag" means, which is the usual reason a pipeline is green while the
+dashboard is red.
 """
 
 from __future__ import annotations
@@ -51,6 +52,12 @@ def _postgres():
     )
 
 
+def _source_count() -> int:
+    with _postgres() as pg, pg.cursor() as cur:
+        cur.execute("SELECT count(*) FROM wb.observation")
+        return cur.fetchone()[0]
+
+
 # ---------------------------------------------------------------------------
 def gate_cdc_parity(timeout_seconds: int = 180, poll_seconds: int = 5) -> dict:
     """Wait until ClickHouse has caught up with PostgreSQL, or fail.
@@ -62,14 +69,16 @@ def gate_cdc_parity(timeout_seconds: int = 180, poll_seconds: int = 5) -> dict:
     partially-replicated landing table and every test would pass, because the tests
     check internal consistency and a partial copy is internally consistent.
 
+    Equal, not "at least". More rows than the source means a delete was lost, and a
+    warehouse that still serves deleted rows has not caught up either. The source is
+    counted again on every poll: a row written while the gate waits would otherwise leave
+    the counts one apart for ever, and fail a run that is healthy.
+
     Polls rather than sleeping a fixed interval: replication normally completes in a
     few seconds, so a fixed sleep is either wasteful or flaky.
     """
     deadline = time.monotonic() + timeout_seconds
-    with _postgres() as pg, pg.cursor() as cur:
-        cur.execute("SELECT count(*) FROM wb.observation")
-        expected = cur.fetchone()[0]
-
+    expected = _source_count()
     if expected == 0:
         raise GateFailed(
             "PostgreSQL holds no observations, so there is nothing to replicate. "
@@ -83,7 +92,8 @@ def gate_cdc_parity(timeout_seconds: int = 180, poll_seconds: int = 5) -> dict:
             landed = client.query(
                 "SELECT count() FROM raw.observation FINAL WHERE _is_deleted = 0"
             ).result_rows[0][0]
-            if landed >= expected:
+            expected = _source_count()
+            if landed == expected:
                 emit(log, "cdc_parity_reached", expected=expected, landed=landed)
                 return {"expected": expected, "landed": landed}
             time.sleep(poll_seconds)
@@ -91,7 +101,8 @@ def gate_cdc_parity(timeout_seconds: int = 180, poll_seconds: int = 5) -> dict:
         raise GateFailed(
             f"CDC parity not reached within {timeout_seconds}s: PostgreSQL has "
             f"{expected} observations, ClickHouse has {landed}. Check the connector "
-            f"status and system.kafka_consumers for a stalled consumer."
+            f"status and system.kafka_consumers for a stalled consumer. If ClickHouse has "
+            f"more, a delete was lost."
         )
     finally:
         client.close()
@@ -107,7 +118,7 @@ def gate_cdc_lag() -> dict:
     heartbeat row is updated on a fixed 10 second timer, so lag against it means the
     connector, the broker or the ClickHouse consumer has actually stopped.
 
-    The threshold is the same environment variable the CdcPipelineStalled alert uses.
+    The CdcPipelineStalled alert uses the same threshold.
     """
     threshold = int(os.environ.get("CDC_LAG_ERROR_SECONDS", "300"))
     client = _clickhouse()
@@ -141,12 +152,16 @@ def gate_source_health() -> dict:
     outcome than one that stops. An inactive logical replication slot retains WAL
     indefinitely, and the disk it fills belongs to the OLTP database, not to the
     warehouse.
+
+    A slot that passed max_slot_wal_keep_size is invalidated: PostgreSQL drops its WAL,
+    so it reports nothing retained and would look like the healthiest slot of all. It can
+    never resume, which is why wal_status is checked as well as the size.
     """
     threshold = int(os.environ.get("CDC_SLOT_LAG_ERROR_BYTES", str(1024**3)))
     with _postgres() as pg, pg.cursor() as cur:
         cur.execute(
             "SELECT slot_name, active, "
-            "       coalesce(pg_current_wal_lsn() - restart_lsn, 0)::bigint "
+            "       coalesce(pg_current_wal_lsn() - restart_lsn, 0)::bigint, wal_status "
             "FROM pg_replication_slots"
         )
         slots = cur.fetchall()
@@ -157,15 +172,22 @@ def gate_source_health() -> dict:
             "anything already in the warehouse is a snapshot rather than a live copy."
         )
 
-    for slot_name, active, retained in slots:
+    for slot_name, active, retained, wal_status in slots:
         emit(
             log,
             "replication_slot_checked",
             slot=slot_name,
             active=active,
             retained_bytes=retained,
+            wal_status=wal_status,
             threshold=threshold,
         )
+        if wal_status == "lost":
+            raise GateFailed(
+                f"Replication slot {slot_name} was invalidated: it fell further behind than "
+                f"max_slot_wal_keep_size allows, so the changes it had not read are gone. "
+                f"Drop it with `make drop-slot` and take a new snapshot."
+            )
         if retained > threshold:
             raise GateFailed(
                 f"Replication slot {slot_name} is retaining {retained} bytes of WAL "

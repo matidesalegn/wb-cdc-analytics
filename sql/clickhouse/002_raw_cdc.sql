@@ -517,7 +517,7 @@ SELECT
         'unclassified'
     ) AS reason,
     payload
-FROM raw.cdc_event_log
+FROM raw.cdc_event_log FINAL
 WHERE JSONExtractString(payload, '__op') NOT IN ('c', 'u', 'd', 'r')
    OR (src_table = 'observation'
        AND (JSONExtractString(payload, 'country_id') = ''
@@ -572,7 +572,7 @@ SELECT
     countIf(op = 'u')                                  AS updates,
     countIf(op = 'd')                                  AS deletes,
     countIf(op = 'r')                                  AS snapshot_reads
-FROM raw.cdc_event_log
+FROM raw.cdc_event_log FINAL
 WHERE src_table != 'cdc_heartbeat'
 GROUP BY src_table;
 

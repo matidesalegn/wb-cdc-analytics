@@ -40,6 +40,11 @@ wait_for() {  # wait_for <sql> <expected> <label>
   return 1
 }
 
+build_fact() {
+  docker compose run --rm pipeline dbt build --project-dir /app/dbt --profiles-dir /app/dbt \
+    -s stg_observation fct_indicator_observation > /dev/null 2>&1 || bad "dbt build of the fact table failed"
+}
+
 cleanup() {
   $PG -c "DELETE FROM wb.observation WHERE ${KEY};" > /dev/null 2>&1 || true
 }
@@ -60,6 +65,13 @@ wait_for "SELECT toString(toInt32(obs_value)) FROM raw.observation FINAL WHERE $
 wait_for "SELECT count() FROM raw.observation FINAL WHERE ${KEY} AND _is_deleted=0" "1" \
          "still exactly one row for the key (the versions collapsed)"
 
+# The fact table has to hold the row BEFORE the delete. Deleting a row the fact never saw
+# proves nothing: it is absent afterwards whether or not deletes propagate.
+step "The updated row must reach the marts"
+build_fact
+wait_for "SELECT toString(toInt32(obs_value)) FROM marts.fct_indicator_observation WHERE ${KEY}" "222" \
+         "marts.fct_indicator_observation holds the updated value"
+
 step "DELETE: the row must disappear from current-state reads"
 $PG -c "DELETE FROM wb.observation WHERE ${KEY};"
 wait_for "SELECT count() FROM raw.observation FINAL WHERE ${KEY} AND _is_deleted=0" "0" \
@@ -77,13 +89,12 @@ else
 fi
 
 step "The delete must also propagate through dbt into the marts"
-docker compose run --rm pipeline dbt build --project-dir /app/dbt --profiles-dir /app/dbt \
-  -s stg_observation fct_indicator_observation > /dev/null 2>&1 || true
+build_fact
 fact=$(ch "SELECT count() FROM marts.fct_indicator_observation WHERE ${KEY}")
 if [ "${fact:-1}" = "0" ]; then
   ok "the deleted row is absent from marts.fct_indicator_observation"
 else
-  bad "the deleted row is STILL in the fact table (${fact} rows). The _is_deleted filter is not being applied."
+  bad "the deleted row is STILL in the fact table (${fact} rows). An incremental run only sees rows that exist, so the fact model's post_hook has to remove the rest."
 fi
 
 printf '\n'

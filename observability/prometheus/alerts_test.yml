@@ -143,13 +143,44 @@ tests:
               severity: critical
               component: cdc
             exp_annotations:
-              summary: "ClickHouse holds only 67.34% of the source's observation rows"
+              summary: "ClickHouse holds 0.6734 times the source's observation rows"
               runbook: >-
-                Events are being dropped or are stuck. Compare the topic high watermark (rpk
+                Events are being dropped or are stuck. Above 1, the missing events are
+                deletes: look for op = 'd' in raw.cdc_event_log. Below 1, compare the topic high watermark (rpk
                 topic describe -p wbcdc.wb.observation) against the landing table count: if
                 the topic has the rows and ClickHouse does not, the materialized view is the
                 problem; if the topic does not have them either, the connector is. `make
                 verify` prints both sides.
+
+  # -------------------------------------------------------------------------
+  - name: Parity fires when the warehouse keeps a row the source deleted
+    interval: 1m
+    input_series:
+      # One row too many. The rule used to look for a shortfall only, so a lost delete
+      # could sit in the warehouse for ever with every signal green.
+      - series: 'wb_pipeline_layer_rows{layer="raw.observation"}'
+        values: "2970+0x15"
+      - series: 'wb_pipeline_source_rows{table="wb.observation"}'
+        values: "2969+0x15"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: CdcParityBroken
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: CdcParityBroken
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              component: cdc
+            exp_annotations:
+              summary: "ClickHouse holds 1.0003 times the source's observation rows"
+              runbook: >-
+                Events are being dropped or are stuck. Above 1, the missing events are
+                deletes: look for op = 'd' in raw.cdc_event_log. Below 1, compare the topic
+                high watermark (rpk topic describe -p wbcdc.wb.observation) against the
+                landing table count: if the topic has the rows and ClickHouse does not, the
+                materialized view is the problem; if the topic does not have them either, the
+                connector is. `make verify` prints both sides.
 
   # -------------------------------------------------------------------------
   - name: Parity stays quiet when the warehouse has caught up

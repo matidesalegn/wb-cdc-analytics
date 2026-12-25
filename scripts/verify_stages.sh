@@ -85,11 +85,13 @@ done
 
 slot=$(pg "SELECT format('%s active=%s wal_status=%s retained=%s', slot_name, active, coalesce(wal_status,'n/a'), pg_size_pretty(coalesce(pg_current_wal_lsn()-restart_lsn,0))) FROM pg_replication_slots WHERE slot_name='${PG_REPL_SLOT}'" | sed 's/|/ /g')
 row "replication slot" "${slot:-MISSING}"
-retained_bytes=$(pgn "SELECT coalesce(pg_current_wal_lsn()-restart_lsn,0) FROM pg_replication_slots WHERE slot_name='${PG_REPL_SLOT}'")
+retained_bytes=$(pgn "SELECT coalesce(pg_current_wal_lsn()-restart_lsn,0) FROM pg_replication_slots WHERE slot_name='${PG_REPL_SLOT}' AND wal_status IS DISTINCT FROM 'lost'")
+# An invalidated slot (wal_status=lost) retains nothing because its WAL is already gone. It
+# is left out above so that it fails here instead of reading as the healthiest slot of all.
 if [ -n "${retained_bytes:-}" ] && [ "${retained_bytes:-0}" -lt "${CDC_SLOT_LAG_ERROR_BYTES}" ]; then
   ok "replication slot is not hoarding WAL (< $((CDC_SLOT_LAG_ERROR_BYTES / 1024 / 1024)) MiB)"
 else
-  bad "replication slot retains ${retained_bytes:-?} bytes of WAL"
+  bad "replication slot retains ${retained_bytes:-unknown} bytes of WAL, or is missing or invalidated"
 fi
 
 # ---------------------------------------------------------------------------

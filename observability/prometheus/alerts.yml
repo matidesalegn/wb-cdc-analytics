@@ -110,11 +110,19 @@ groups:
       # events being dropped, which is invisible in every other signal: the connector
       # reports RUNNING, lag is low, and the warehouse is simply missing rows.
       #
+      # It has to look in both directions. Too few rows means inserts were dropped. Too
+      # MANY means deletes were, and the warehouse still serves rows the source no longer
+      # has. The two bounds differ on purpose: a small shortfall is tolerated while a
+      # load is in flight, but nothing in flight leaves an extra row for ten minutes, so
+      # one is enough.
+      #
       # clamp_min on the denominator is what keeps this usable before the first
-      # ingestion, when the source is empty and the ratio would otherwise be 0/0.
+      # ingestion, when the source is empty and the ratio would otherwise be 0/0. The
+      # `source > 0` guard sits on the shortfall only: rows left behind by a source that
+      # is now empty are exactly what the other side should report.
       # -------------------------------------------------------------------
       #
-      # `on()` on both operators is load-bearing, not decoration. The two series carry
+      # `on()` on every operator is load-bearing, not decoration. The two series carry
       # different label names (layer vs table), and PromQL binary operations match on
       # the full label set by default, so without `on()` the division finds no matching
       # pair and returns an empty vector. An alert whose expression silently evaluates
@@ -126,16 +134,25 @@ groups:
             wb_pipeline_layer_rows{layer="raw.observation"}
             / on()
             clamp_min(wb_pipeline_source_rows{table="wb.observation"}, 1)
-          ) < 0.99
-          and on() wb_pipeline_source_rows{table="wb.observation"} > 0
+          ) > 1
+          or
+          (
+            (
+              wb_pipeline_layer_rows{layer="raw.observation"}
+              / on()
+              clamp_min(wb_pipeline_source_rows{table="wb.observation"}, 1)
+            ) < 0.99
+            and on() wb_pipeline_source_rows{table="wb.observation"} > 0
+          )
         for: 10m
         labels:
           severity: critical
           component: cdc
         annotations:
-          summary: "ClickHouse holds only {{ $value | humanizePercentage }} of the source's observation rows"
+          summary: 'ClickHouse holds {{ printf "%.4f" $value }} times the source''s observation rows'
           runbook: >-
-            Events are being dropped or are stuck. Compare the topic high watermark
+            Events are being dropped or are stuck. Above 1, the missing events are deletes:
+            look for op = 'd' in raw.cdc_event_log. Below 1, compare the topic high watermark
             (rpk topic describe -p wbcdc.wb.observation) against the landing table
             count: if the topic has the rows and ClickHouse does not, the materialized
             view is the problem; if the topic does not have them either, the connector
